@@ -22,6 +22,18 @@ Deno.serve(async req=>{
  const raw=await req.text();if(raw.length>4096)return reply(413,{error:"Request too large"});
  let b;try{b=JSON.parse(raw)}catch{return reply(400,{error:"Invalid JSON"})}
  if(!b||typeof b!=="object"||Array.isArray(b))return reply(400,{error:"Invalid request"});
+ if(b.action==="facets"){
+ const sets:Record<string,Set<string>>={language:new Set(),publication_type:new Set(),publication_year:new Set()};
+ for(let offset=0;offset<100000;offset+=500){
+ const params=new URLSearchParams({select:"language,publication_type,publication_year",order:"reference_id.asc",limit:"500",offset:String(offset)});
+ const res=await fetch(url+"/rest/v1/cntp_public_library_preview?"+params,{headers:service});
+ if(!res.ok)return reply(502,{error:"Filters unavailable"});
+ const rows=await res.json();
+ for(const row of rows)for(const k of Object.keys(sets))if(row[k]!=null&&String(row[k]).trim())sets[k].add(String(row[k]));
+ if(rows.length<500)return reply(200,{facets:Object.fromEntries(Object.entries(sets).map(([k,v])=>[k,[...v].sort((a,b)=>k==="publication_year"?Number(b)-Number(a):a.localeCompare(b))]))});
+ }
+ return reply(503,{error:"Filter limit exceeded"});
+ }
  const page=Number(b.page??0);if(!Number.isInteger(page)||page<0||page>1000)return reply(400,{error:"Invalid page"});
  const q=new URLSearchParams({select:fields,order:"publication_year.desc.nullslast,reference_id.asc",limit:"20",offset:String(page*20)});
  for(const k of ["language","publication_type","publication_year"]){if(b[k]!=null&&b[k]!==""){const v=String(b[k]);if(v.length>100||/[(),"]/u.test(v))return reply(400,{error:"Invalid filter"});if(k==="publication_year"&&!/^\d{4}$/.test(v))return reply(400,{error:"Invalid year"});q.set(k,"eq."+v)}}
