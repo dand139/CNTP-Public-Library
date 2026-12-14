@@ -5,7 +5,7 @@
 // Public bibliographic read-only endpoint. Publishable key is safe for browser use.
 const SUPABASE_URL='https://hppmkvcbfgftztiigwpc.supabase.co';
 const SUPABASE_KEY='sb_publishable_KxTyh9T_XTCrdm6u-bDaHA_K24n_w1G';
-let token='',page=0,total=0,requestId=0,loginId=0;
+let token='',page=0,total=0,requestId=0,loginId=0,expiryTimer;
 async function loadLibrary(){
  const id=++requestId;close();$('detail').replaceChildren();if(!token){records=[];total=0;render();return}
  try{
@@ -25,8 +25,8 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape' && !e.target.closest
  const s=$(id);s.replaceChildren(new Option(label,''),...data.facets[key].map(v=>new Option(v,v)));
  }
 }
-$('login').addEventListener('submit',async e=>{e.preventDefault();const attempt=++loginId;token='';requestId++;close();$('detail').replaceChildren();records=[];total=0;render();try{const r=await fetch(SUPABASE_URL+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify({email:$('email').value,password:$('password').value})});const d=await r.json();if(attempt!==loginId)return;if(!r.ok||!d.access_token)throw Error('Sign-in failed');token=d.access_token;page=0;await loadFacets();if(attempt===loginId)await loadLibrary()}catch(e){$('notice').textContent=e.message}finally{$('password').value=''}});
-$('logout').addEventListener('click',()=>{loginId++;token='';requestId++;records=[];total=0;page=0;for(const id of ['type','language','year'])$(id).replaceChildren(new Option('All',''));$('search').value='';render();close();$('detail').replaceChildren();$('notice').textContent='Signed out locally';});
+$('login').addEventListener('submit',async e=>{e.preventDefault();const attempt=++loginId;token='';requestId++;close();$('detail').replaceChildren();records=[];total=0;render();try{const r=await fetch(SUPABASE_URL+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify({email:$('email').value,password:$('password').value})});const d=await r.json();if(attempt!==loginId)return;if(!r.ok||!d.access_token)throw Error('Sign-in failed');token=d.access_token;clearTimeout(expiryTimer);expiryTimer=setTimeout(()=>{$('logout').click();$('notice').textContent='Session expired. Please sign in again.'},Math.min(Number(d.expires_in)||3600,3600)*1000);page=0;await loadFacets();if(attempt===loginId)await loadLibrary()}catch(e){$('notice').textContent=e.message}finally{$('password').value=''}});
+$('logout').addEventListener('click',async()=>{clearTimeout(expiryTimer);const oldToken=token;loginId++;token='';requestId++;records=[];total=0;page=0;for(const id of ['type','language','year'])$(id).replaceChildren(new Option('All',''));$('search').value='';render();close();$('detail').replaceChildren();$('notice').textContent='Signed out locally';if(oldToken){try{const res=await fetch(SUPABASE_URL+'/auth/v1/logout?scope=local',{method:'POST',headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+oldToken}});if(!token)$('notice').textContent=res.ok?'Signed out':'Signed out locally; server logout not confirmed';}catch{if(!token)$('notice').textContent='Signed out locally; server logout not confirmed';}}});
 $('prev').addEventListener('click',()=>{if(page>0){page--;loadLibrary()}});
 $('next').addEventListener('click',()=>{if((page+1)*20<total){page++;loadLibrary()}});
 render();
