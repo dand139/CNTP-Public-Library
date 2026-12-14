@@ -16,6 +16,11 @@ Deno.serve(async req=>{
  if(!user.ok)return reply(401,{error:"Invalid session"});
  const {id}=await user.json();
  if(typeof id!=="string"||!/^[0-9a-f-]{36}$/i.test(id))return reply(401,{error:"Invalid identity"});
+ let sid;try{const part=token.slice(7).split(".")[1];const payload=JSON.parse(atob(part.replace(/-/g,"+").replace(/_/g,"/")));sid=payload.session_id;}catch{return reply(401,{error:"Invalid session"});}
+ if(typeof sid!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sid))return reply(401,{error:"Invalid session"});
+ const session=await fetch(url+"/rest/v1/rpc/cntp_library_session_valid",{method:"POST",headers:{...service,"Content-Type":"application/json"},body:JSON.stringify({p_user:id,p_session:sid})});
+ if(!session.ok)return reply(503,{error:"Session validation unavailable"});
+ if(await session.json()!==true)return reply(401,{error:"Session expired or revoked"});
  const admin=await fetch(url+"/rest/v1/control_centre_admins?select=user_id&user_id=eq."+id,{headers:service});
  if(!admin.ok)return reply(503,{error:"Authorization unavailable"});
  if(!(await admin.json()).length)return reply(403,{error:"Access denied"});
