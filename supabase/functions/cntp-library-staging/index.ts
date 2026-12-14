@@ -19,6 +19,9 @@ Deno.serve(async req=>{
  const admin=await fetch(url+"/rest/v1/control_centre_admins?select=user_id&user_id=eq."+id,{headers:service});
  if(!admin.ok)return reply(503,{error:"Authorization unavailable"});
  if(!(await admin.json()).length)return reply(403,{error:"Access denied"});
+ const rate=await fetch(url+"/rest/v1/rpc/cntp_library_rate_check",{method:"POST",headers:{...service,"Content-Type":"application/json"},body:JSON.stringify({p_user:id})});
+ if(!rate.ok)return reply(503,{error:"Rate control unavailable"});
+ if(await rate.json()!==true)return new Response(JSON.stringify({error:"Too many requests. Wait one minute and try again."}),{status:429,headers:{...headers,"Retry-After":"60"}});
  const raw=await req.text();if(raw.length>4096)return reply(413,{error:"Request too large"});
  let b;try{b=JSON.parse(raw)}catch{return reply(400,{error:"Invalid JSON"})}
  if(!b||typeof b!=="object"||Array.isArray(b))return reply(400,{error:"Invalid request"});
